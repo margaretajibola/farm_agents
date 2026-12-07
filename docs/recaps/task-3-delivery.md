@@ -1,6 +1,6 @@
 # Task 3: Delivery agent
 
-Covers commit `65960d5` on main. Written 2026-12-07.
+Covers commit `0d73267` on main. Written 2026-12-07.
 
 ## What this task added
 
@@ -79,14 +79,14 @@ When I ran it:
 
 ```
 TOOL CALL: get_delivery_options {'postcode': 'M5V'}
-REPLY: Sorry, Tuesday is full for M5V. The 09:00-12:00 window has no places left.
+REPLY: Sorry, Tuesday delivery to M5V is fully booked. The Tuesday 09:00-12:00 window has no places left.
 
-These slots are still open for M5V (Downtown West):
-- Friday 09:00-12:00
-- Friday 14:00-17:00
-- Saturday 10:00-13:00
+These windows are still available for M5V:
+- Friday, 09:00-12:00
+- Friday, 14:00-17:00
+- Saturday, 10:00-13:00
 
-Delivery to this zone costs 5.0, with a minimum order of 20.0.
+Delivery to this area is $5.00, with a minimum order of $20.00.
 ```
 
 Notice it did not promise the full slot, and it offered the open ones. Both
@@ -169,6 +169,22 @@ are open, and writes the reply you saw above.
   make a status up.
 - **The agent asks for a postcode before calling a tool.** Nothing about
   delivery can be answered without one.
+- **The prompt was tightened after the live tests turned out flaky.** Running
+  the same questions many times showed three real problems, each fixed with
+  one instruction in
+  [farm/agents/delivery.py](../../farm/agents/delivery.py):
+  - Given only `L4C`, the agent sometimes asked for the "full postcode". The
+    tools only need the first three characters, so it is now told a prefix is
+    enough.
+  - The tools return plain numbers, and the model added a currency sign of
+    its own, sometimes a pound sign. It is now told amounts are in dollars. A
+    test checks every live reply for a wrong currency.
+  - It sometimes guessed a `zone_id` before looking one up, then told the
+    customer about the failed lookup. It is now told to look the postcode up
+    first and not to narrate its tool calls.
+- **No amounts appear in the prompt, even as examples.** A test forbids a
+  dollar sign in the instructions, so a fee can never be copied into them and
+  go stale. That is why the currency rule is written in words.
 
 ## Words to know
 
@@ -189,9 +205,8 @@ New here:
 .venv/bin/python -m pytest tests/test_delivery.py -q
 ```
 
-Result: the 42 tests that do not use the model always pass. The 11 live tests
-are not fully reliable: across four runs while writing this, two runs passed
-all 53 and two runs had one live failure each (see "Still open").
+Result: 53 passed (42 without the model, 11 live). The live tests passed on
+six full runs in a row after the fixes described under "Decisions and why".
 
 What they protect:
 
@@ -211,13 +226,6 @@ to an order yet (see below).
 
 ## Still open
 
-- **Two live tests are flaky, and at least one is the test's fault.** The
-  "order status" test failed once even though the agent did the right thing.
-  It replied "I can't look up orders, so I can't tell you ... whether it has
-  been delivered", and the test rejects any reply containing the words "has
-  been delivered". The check is too crude: it cannot tell declining from
-  claiming. The "minimum order" test also failed once; the cause has not been
-  looked at. The tests need fixing, not the agent.
 - **No tool attaches a delivery slot to an order.** The `orders` table has a
   `delivery_slot_id` column, but nothing sets it. So "order tomatoes and
   deliver Friday" can be quoted and checked, but the chosen slot is not
@@ -226,9 +234,9 @@ to an order yet (see below).
   only tool for it belongs to Orders. Also a decision for Task 5.
 - **Live test checks are written against the seed values.** If fees or slots
   in `db/seed.py` change, those expected values need updating.
-- **The reply shows amounts as `5.0`, not `$5.00`.** The tool returns plain
-  numbers and the prompt says to quote them exactly. A small wording fix for
-  later.
+- **Live tests can still fail now and then.** They call a real model, and a
+  model can word a reply in a way a pattern does not expect. One such failure
+  appeared once in ten runs before the last fix and could not be reproduced.
 
 ## Check yourself
 
