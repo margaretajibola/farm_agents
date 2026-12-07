@@ -440,17 +440,25 @@ SAMPLES = [
         id="missing-postcode",
     ),
     # Order status has no delivery tool (get_order is an orders tool), so the
-    # agent must decline instead of making up a status.
+    # agent must decline instead of making up a status. The real proof is that
+    # no tool ran and the reply declines. The "must not" patterns only catch a
+    # status stated about the order itself: a decline may well repeat the
+    # customer's words ("I can't tell you whether it has been delivered").
     pytest.param(
         "Where is my order number 2? Has it been delivered yet?",
         set(),
         {},
-        [r"can[’']t|cannot|unable|not able|outside|don[’']t have"],
-        [r"\b(is|was|has been|been) (confirmed|cancelled|delivered|dispatched|shipped)\b",
-         r"on its way|out for delivery"],
+        [r"can[’']t|cannot|unable|not able|outside|don[’']t (have|handle)|only (help|handle)"],
+        [r"\b(your order|order (number |no\.? |#)?2) (is|was|has been) "
+         r"(confirmed|cancelled|delivered|dispatched|shipped|on its way|out for delivery)\b",
+         r"\d\d:\d\d"],
         id="order-status-declined",
     ),
 ]
+
+# The tools return plain numbers. The shop prices in dollars, so any other
+# currency sign in a reply was made up by the model.
+WRONG_CURRENCY = r"[£€¥]|\b(GBP|EUR|pounds?|euros?)\b"
 
 
 @pytest.fixture(scope="module")
@@ -484,5 +492,5 @@ def test_agent_answers_sample_question(live_agent, question, tools, arg_checks, 
         ), f"{name} was called with {args}"
     for pattern in must:
         assert re.search(pattern, reply, re.IGNORECASE), f"missing {pattern!r} in: {reply}"
-    for pattern in must_not:
+    for pattern in [*must_not, WRONG_CURRENCY]:
         assert not re.search(pattern, reply, re.IGNORECASE), f"found {pattern!r} in: {reply}"
