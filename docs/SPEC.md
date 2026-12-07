@@ -29,7 +29,7 @@ A customer chats with the farm shop. One orchestrator routes each message to a s
 - `orders` (id, customer_id, status draft|confirmed|cancelled, delivery_slot_id, created_at)
 - `order_items` (order_id, product_id, quantity, unit_price)
 - `delivery_zones` (id, name, postcode_prefix, fee, min_order)
-- `delivery_slots` (id, zone_id, day_of_week, window, capacity)
+- `delivery_slots` (id, zone_id, day_of_week, time_window, capacity)
 - Views for read access: `v_products_in_stock`, `v_delivery_options`
 
 ## Tools (names are the contract)
