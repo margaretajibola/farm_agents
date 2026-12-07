@@ -36,6 +36,7 @@ A multi-agent assistant for a fictional farm shop. An orchestrator routes custom
 - Reads use the `farm_readonly` role. Only the orders tools use `farm_orders`.
 - An order is only confirmed after an explicit customer yes. Never confirm on the model's own judgment.
 - Every task ends with passing tests. Evals must not regress.
+- Every task ends with a recap. Once the tests pass, use the `task-recap` skill to write `docs/recaps/task-<number>-<name>.md`, and do not start the next task until the owner has read it.
 
 ## Never do
 - Commit secrets or `.env`. Use `.env.example` with placeholders.
