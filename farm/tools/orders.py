@@ -43,17 +43,18 @@ MAX_QUANTITY = Decimal("99999999.99")  # what numeric(10, 2) can hold
 
 
 def _never_raise(tool: Callable[..., dict]) -> Callable[..., dict]:
-    """Turn a database failure into the error dict the tool contract asks for.
+    """Turn any failure into the error dict the tool contract asks for.
 
-    The transaction has already been rolled back by the connection helper
-    when the exception gets here.
+    That covers database errors and anything else, such as a missing
+    database URL. The transaction has already been rolled back by the
+    connection helper when the exception gets here.
     """
 
     @functools.wraps(tool)
     def wrapper(*args: Any, **kwargs: Any) -> dict:
         try:
             return tool(*args, **kwargs)
-        except psycopg.Error as exc:
+        except Exception as exc:
             # Type only: the message can contain connection details.
             logger.error("%s failed: %s", tool.__name__, type(exc).__name__)
             return error("The order system is not available right now. Nothing was changed.")

@@ -549,6 +549,25 @@ def test_tools_return_an_error_instead_of_raising_when_the_database_is_down(monk
         assert "127.0.0.1" not in result["error"]  # no connection details to the model
 
 
+def test_tools_return_an_error_instead_of_raising_when_no_database_is_configured(monkeypatch):
+    import farm.tools.orders as orders_tools
+
+    for variable in ("DATABASE_URL_READONLY", "DATABASE_URL_ORDERS"):
+        monkeypatch.delenv(variable, raising=False)
+
+    calls = [
+        lambda: orders_tools.get_price("Tomatoes", 1),
+        lambda: orders_tools.create_draft_order(1, [{"product": "Tomatoes", "quantity": 1}]),
+        lambda: orders_tools.confirm_order(1),
+        lambda: orders_tools.cancel_order(1),
+        lambda: orders_tools.get_order(1),
+    ]
+    for call in calls:
+        result = call()  # must not raise
+        assert is_error(result)
+        assert "DATABASE_URL" not in result["error"]  # no configuration details to the model
+
+
 # --------------------------------------------------------------------------
 # The agent: no confirmation without the customer's explicit yes
 # --------------------------------------------------------------------------
