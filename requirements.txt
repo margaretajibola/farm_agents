@@ -1,6 +1,5 @@
 # Python 3.11+
 # Whole stack up front so the parallel tasks never need to edit this file.
-# No model provider package yet: that is an open decision in docs/SPEC.md.
 
 # Database
 psycopg[binary]>=3.2,<4
@@ -12,6 +11,8 @@ pydantic>=2.7,<3
 # Agents
 langchain>=0.3
 langgraph>=0.2
+# Model provider: Anthropic (needs ANTHROPIC_API_KEY, see .env.example)
+langchain-anthropic>=1.0
 
 # API
 fastapi>=0.115
