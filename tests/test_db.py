@@ -449,7 +449,8 @@ def test_order_item_input_validates_quantity():
 
 
 # --------------------------------------------------------------------------
-# Tool stubs: names and parameters are the contract from SPEC.md
+# Tools: names and parameters are the contract from SPEC.md.
+# Tasks 2 to 4 replace the Task 1 stubs, so this only checks signatures.
 # --------------------------------------------------------------------------
 
 TOOL_CONTRACT = [
@@ -488,9 +489,3 @@ def test_tool_signature_matches_spec(module, name, params, args):
     for parameter in signature.parameters.values():
         assert parameter.annotation is not inspect.Parameter.empty, parameter.name
     assert signature.return_annotation is dict
-
-
-@pytest.mark.parametrize("module, name, params, args", TOOL_CONTRACT, ids=TOOL_IDS)
-def test_tool_stub_raises_not_implemented(module, name, params, args):
-    with pytest.raises(NotImplementedError):
-        _tool(module, name)(*args)
