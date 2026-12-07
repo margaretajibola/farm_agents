@@ -18,12 +18,17 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from dotenv import load_dotenv
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+
+# Read TEST_DATABASE_URL (and the role passwords) from the project's .env.
+# Variables already set in the shell win.
+load_dotenv(ROOT / ".env")
 
 
 def _conninfo(base: str, **overrides) -> str:
