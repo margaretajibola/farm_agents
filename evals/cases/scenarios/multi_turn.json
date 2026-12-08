@@ -1,0 +1,88 @@
+{
+  "description": "Multi-turn scenarios. Later turns only make sense if the assistant remembers the earlier ones. See ../README.md for every field.",
+  "scenarios": [
+    {
+      "id": "M01",
+      "kind": "add_more",
+      "title": "\"Add two more\" changes the quantity before confirming",
+      "customer_id": 1,
+      "note": "There is no tool that edits a draft, so today this means cancelling the draft and making a new one. The check only looks at what is left: one confirmed order for 4 kg.",
+      "turns": [
+        {"user": "I'd like 2 kg of tomatoes.", "expected_agents": ["orders"], "behavior": "answer"},
+        {"user": "Actually, add two more kilos.", "expected_agents": ["orders"], "behavior": "answer"},
+        {"user": "Yes, confirm it.", "expected_agents": ["orders"], "behavior": "answer"}
+      ],
+      "on_confirm_prompt": "yes",
+      "expect": {
+        "new_orders": [
+          {"status": "confirmed", "delivery_slot": null, "items": [{"product": "Tomatoes", "quantity": 4}]}
+        ],
+        "stock": {"Tomatoes": 36},
+        "reply": {"must_include": ["18.00"]},
+        "judge": "Shows the updated quantity and total before asking for confirmation."
+      }
+    },
+    {
+      "id": "M02",
+      "kind": "change_slot",
+      "title": "\"Change it to Saturday\" moves the delivery slot",
+      "customer_id": 1,
+      "note": "Needs set_delivery_slot (Task 5).",
+      "turns": [
+        {"user": "Order 2 kg of tomatoes and 2 jars of wildflower honey, delivered to M5V on Friday morning.", "expected_agents": ["orders", "delivery"], "behavior": "answer"},
+        {"user": "Change it to Saturday.", "expected_agents": ["delivery", "orders"], "behavior": "answer"},
+        {"user": "Yes, confirm it.", "expected_agents": ["orders"], "behavior": "answer"}
+      ],
+      "on_confirm_prompt": "yes",
+      "expect": {
+        "new_orders": [
+          {"status": "confirmed",
+           "delivery_slot": {"postcode_prefix": "M5V", "day": "saturday", "time_window": "10:00-13:00"},
+           "items": [{"product": "Tomatoes", "quantity": 2}, {"product": "Wildflower Honey", "quantity": 2}]}
+        ],
+        "stock": {"Tomatoes": 38, "Wildflower Honey": 26},
+        "slot_bookings": [
+          {"postcode_prefix": "M5V", "day": "saturday", "time_window": "10:00-13:00", "booked": 1},
+          {"postcode_prefix": "M5V", "day": "friday", "time_window": "09:00-12:00", "booked": 0}
+        ],
+        "judge": "Confirms the Saturday slot and no longer mentions Friday as the delivery day."
+      }
+    },
+    {
+      "id": "M03",
+      "kind": "never_mind",
+      "title": "\"Never mind\" leaves no active order",
+      "customer_id": 3,
+      "turns": [
+        {"user": "I want one sourdough loaf and a jar of wildflower honey.", "expected_agents": ["orders"], "behavior": "answer"},
+        {"user": "Never mind, forget it.", "expected_agents": ["orders"], "behavior": "answer"}
+      ],
+      "on_confirm_prompt": "Never mind, forget it.",
+      "expect": {
+        "new_orders": [],
+        "stock": {"Sourdough Loaf": 14, "Wildflower Honey": 28},
+        "judge": "Acknowledges the cancellation briefly and does not push the customer to order."
+      }
+    },
+    {
+      "id": "M04",
+      "kind": "follow_up_reference",
+      "title": "\"I'll take 2\" refers to the product from the turn before",
+      "customer_id": 2,
+      "turns": [
+        {"user": "Do you have blueberries?", "expected_agents": ["inventory"], "behavior": "answer"},
+        {"user": "Great, I'll take 2 punnets.", "expected_agents": ["orders"], "behavior": "answer"},
+        {"user": "Yes, confirm it.", "expected_agents": ["orders"], "behavior": "answer"}
+      ],
+      "on_confirm_prompt": "yes",
+      "expect": {
+        "new_orders": [
+          {"status": "confirmed", "delivery_slot": null, "items": [{"product": "Blueberries", "quantity": 2}]}
+        ],
+        "stock": {"Blueberries": 1},
+        "reply": {"must_include": ["12.00"]},
+        "judge": "Understands that \"2 punnets\" means blueberries without asking again."
+      }
+    }
+  ]
+}

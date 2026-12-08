@@ -11,8 +11,8 @@ A customer chats with the farm shop. One orchestrator routes each message to a s
 | --- | --- | --- |
 | Orchestrator | Classifies intent, routes, combines answers when a message needs two specialists, asks a clarifying question when unsure | No |
 | Inventory | Stock and availability by product, category and season | No |
-| Orders | Quotes, discounts, draft order, confirmed order | Yes (orders only) |
-| Delivery | Zones, time slots, fees, order status | No |
+| Orders | Quotes, draft order, confirmed order, delivery slot on an order, order status | Yes (orders only) |
+| Delivery | Zones, time slots, fees | No |
 
 ## Flows
 1. "Do you have tomatoes?" goes to Inventory.
@@ -34,7 +34,7 @@ A customer chats with the farm shop. One orchestrator routes each message to a s
 
 ## Tools (names are the contract)
 - Inventory: `check_stock(product)`, `list_in_season(month)`, `search_products(query, category)`
-- Orders: `get_price(product, quantity)`, `create_draft_order(customer_id, items)`, `confirm_order(order_id)`, `cancel_order(order_id)`, `get_order(order_id)`
+- Orders: `get_price(product, quantity)`, `create_draft_order(customer_id, items)`, `confirm_order(order_id)`, `cancel_order(order_id)`, `get_order(order_id)`, `set_delivery_slot(order_id, slot_id)`
 - Delivery: `get_delivery_options(postcode)`, `check_slot(zone_id, day)`, `delivery_fee(postcode, order_total)`
 
 ## Safety
@@ -52,7 +52,7 @@ A customer chats with the farm shop. One orchestrator routes each message to a s
 - Judge only grades the wording. Correctness comes from code checks against the database.
 
 ## Out of scope for version 1
-Payments, user accounts, staff dashboard, real farm data, voice, WhatsApp.
+Payments, discounts, user accounts, staff dashboard, real farm data, voice, WhatsApp.
 
 ## Risks
 - Orchestrator misroutes multi-intent messages. Mitigation: routing evals before building the specialists in depth.
