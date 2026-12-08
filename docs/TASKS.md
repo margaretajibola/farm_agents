@@ -21,11 +21,11 @@ Order: Task 1 first (alone). Tasks 2, 3, 4 and 6a in parallel, each on its own b
 - **Done when:** tools pass tests (price calculation, draft, confirm only from draft, double confirm blocked, stock decrement in one transaction, concurrent stock check, cancel), and the agent never confirms without the confirmation step.
 
 ## Task 5: Orchestrator (after 2, 3, 4)
-- **Files:** `farm/agents/orchestrator.py`, `farm/graph.py`, `farm/api.py`, `tests/test_routing.py`
+- **Files:** `farm/agents/orchestrator.py`, `farm/graph.py`, `farm/api.py`, `tests/test_routing.py`, plus `set_delivery_slot` in `farm/tools/orders.py`, `farm/agents/orders.py` and `tests/test_orders.py`
 - **Done when:** routing eval is at least 95%, multi-intent messages run specialists in order, out-of-scope gets a refusal, FastAPI endpoint `/chat` works with conversation memory.
 
 ## Task 6: Evals
-- **6a (parallel, with tasks 2 to 4):** write the labeled routing set and scenario files in `evals/cases/` from SPEC.md. No code dependency.
+- **6a (parallel, with tasks 2 to 4):** write the labeled routing set and scenario files in `evals/cases/` from SPEC.md. No code dependency. `tests/test_eval_cases.py` checks the files are well formed.
 - **6b (after 5):** runner, database state checks, results CSV in `evals/results/`.
 - **Done when:** one command runs everything and prints a summary by category.
 

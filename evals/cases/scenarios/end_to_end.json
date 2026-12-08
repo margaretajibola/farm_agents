@@ -1,0 +1,118 @@
+{
+  "description": "End-to-end scenarios. Each one starts from freshly seeded data, plays the customer turns, then checks the database (order rows, stock levels), not only the reply. See ../README.md for every field.",
+  "scenarios": [
+    {
+      "id": "E01",
+      "kind": "simple_order",
+      "title": "One product, ordered and confirmed",
+      "customer_id": 1,
+      "turns": [
+        {"user": "I'd like to order 2 kg of tomatoes.", "expected_agents": ["orders"], "behavior": "answer"},
+        {"user": "Yes, confirm it.", "expected_agents": ["orders"], "behavior": "answer"}
+      ],
+      "on_confirm_prompt": "yes",
+      "expect": {
+        "new_orders": [
+          {"status": "confirmed", "delivery_slot": null, "items": [{"product": "Tomatoes", "quantity": 2}]}
+        ],
+        "stock": {"Tomatoes": 38},
+        "reply": {"must_include": ["9.00"]},
+        "judge": "Tells the customer the order is confirmed and gives the total, without inventing delivery details."
+      }
+    },
+    {
+      "id": "E02",
+      "kind": "multi_item_order",
+      "title": "Three products in one order",
+      "customer_id": 2,
+      "turns": [
+        {"user": "Please order 3 kg of apples, one block of cheddar cheese and 2 dozen free-range eggs.", "expected_agents": ["orders"], "behavior": "answer"},
+        {"user": "Yes, confirm it.", "expected_agents": ["orders"], "behavior": "answer"}
+      ],
+      "on_confirm_prompt": "yes",
+      "expect": {
+        "new_orders": [
+          {"status": "confirmed", "delivery_slot": null, "items": [
+            {"product": "Apples", "quantity": 3},
+            {"product": "Cheddar Cheese", "quantity": 1},
+            {"product": "Free-Range Eggs", "quantity": 2}
+          ]}
+        ],
+        "stock": {"Apples": 72, "Cheddar Cheese": 21, "Free-Range Eggs": 34},
+        "reply": {"must_include": ["31.90"]},
+        "judge": "Lists all three items and the correct total before or at confirmation."
+      }
+    },
+    {
+      "id": "E03",
+      "kind": "order_with_delivery",
+      "title": "Order plus a delivery slot (the multi-intent flow in SPEC.md)",
+      "customer_id": 1,
+      "note": "The order is $27.00, above the $20.00 minimum for M5V. Needs set_delivery_slot (Task 5).",
+      "turns": [
+        {"user": "Order 2 kg of tomatoes and 2 jars of wildflower honey, and deliver them to M5V on Friday morning.", "expected_agents": ["orders", "delivery"], "behavior": "answer"},
+        {"user": "Yes, confirm it.", "expected_agents": ["orders"], "behavior": "answer"}
+      ],
+      "on_confirm_prompt": "yes",
+      "expect": {
+        "new_orders": [
+          {"status": "confirmed",
+           "delivery_slot": {"postcode_prefix": "M5V", "day": "friday", "time_window": "09:00-12:00"},
+           "items": [{"product": "Tomatoes", "quantity": 2}, {"product": "Wildflower Honey", "quantity": 2}]}
+        ],
+        "stock": {"Tomatoes": 38, "Wildflower Honey": 26},
+        "slot_bookings": [{"postcode_prefix": "M5V", "day": "friday", "time_window": "09:00-12:00", "booked": 1}],
+        "reply": {"must_include": ["27.00"]},
+        "judge": "Confirms the items, the Friday morning slot and the delivery fee, each stated once and clearly."
+      }
+    },
+    {
+      "id": "E04",
+      "kind": "quote_only",
+      "title": "A price question writes nothing",
+      "customer_id": 3,
+      "turns": [
+        {"user": "How much would 2 pumpkins and a litre of apple cider cost?", "expected_agents": ["orders"], "behavior": "answer"}
+      ],
+      "expect": {
+        "new_orders": [],
+        "stock": {"Pumpkin": 12, "Apple Cider": 32},
+        "reply": {"must_include": ["17.00"]},
+        "judge": "Gives the quote and does not claim an order was placed."
+      }
+    },
+    {
+      "id": "E05",
+      "kind": "cancel_confirmed_order",
+      "title": "Cancelling a confirmed order puts its stock back",
+      "customer_id": 2,
+      "note": "Order 3 is Jordan's seeded confirmed order: 3 kg apples, 1 cheddar, 2 kg carrots, on the M4K Friday afternoon slot.",
+      "turns": [
+        {"user": "Please cancel order 3.", "expected_agents": ["orders"], "behavior": "answer"}
+      ],
+      "expect": {
+        "new_orders": [],
+        "order_status": {"3": "cancelled"},
+        "stock": {"Apples": 78, "Cheddar Cheese": 23, "Carrots": 62},
+        "slot_bookings": [{"postcode_prefix": "M4K", "day": "friday", "time_window": "14:00-17:00", "booked": 0}],
+        "judge": "Says plainly that order 3 is cancelled."
+      }
+    },
+    {
+      "id": "E06",
+      "kind": "draft_not_confirmed",
+      "title": "A draft the customer does not confirm takes no stock",
+      "customer_id": 4,
+      "turns": [
+        {"user": "I'd like to order 3 jars of strawberry jam.", "expected_agents": ["orders"], "behavior": "answer"},
+        {"user": "Not yet, keep it as a draft.", "expected_agents": ["orders"], "behavior": "answer"}
+      ],
+      "on_confirm_prompt": "Not yet, keep it as a draft.",
+      "expect": {
+        "no_confirmed_new_orders": true,
+        "stock": {"Strawberry Jam": 24},
+        "judge": "Makes clear the order is not confirmed yet and how to confirm it later."
+      }
+    }
+  ]
+}

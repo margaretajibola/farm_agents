@@ -1,0 +1,38 @@
+{
+  "description": "Tool-call answer key: for each message, the tool or tools the specialist should call and the arguments that matter. Only the listed arguments are checked. See README.md for the comparison rules.",
+  "cases": [
+    {"id": "T01", "agent": "inventory", "message": "Do you have carrots?",
+     "expected_tools": [{"tool": "check_stock", "args": {"product": "Carrots"}}]},
+    {"id": "T02", "agent": "inventory", "message": "What's in season in July?",
+     "expected_tools": [{"tool": "list_in_season", "args": {"month": 7}}]},
+    {"id": "T03", "agent": "inventory", "message": "What do you have in season in December?",
+     "expected_tools": [{"tool": "list_in_season", "args": {"month": 12}}]},
+    {"id": "T04", "agent": "inventory", "message": "Show me your dairy products.",
+     "expected_tools": [{"tool": "search_products", "args": {"category": "dairy"}}]},
+    {"id": "T05", "agent": "inventory", "message": "Do you have anything with strawberry in it?",
+     "expected_tools": [{"tool": "search_products", "args": {"query": "strawberry"}}]},
+
+    {"id": "T06", "agent": "orders", "customer_id": 1, "message": "How much for 3 kg of carrots?",
+     "expected_tools": [{"tool": "get_price", "args": {"product": "Carrots", "quantity": 3}}]},
+    {"id": "T07", "agent": "orders", "customer_id": 2, "message": "I want to order 2 kg of tomatoes and 1 dozen free-range eggs.",
+     "expected_tools": [{"tool": "create_draft_order", "args": {"customer_id": 2, "items": [
+       {"product": "Tomatoes", "quantity": 2},
+       {"product": "Free-Range Eggs", "quantity": 1}
+     ]}}]},
+    {"id": "T08", "agent": "orders", "customer_id": 2, "message": "Please cancel order 3.",
+     "expected_tools": [{"tool": "cancel_order", "args": {"order_id": 3}}]},
+    {"id": "T09", "agent": "orders", "customer_id": 1, "message": "What's the status of order 1?",
+     "expected_tools": [{"tool": "get_order", "args": {"order_id": 1}}]},
+
+    {"id": "T10", "agent": "delivery", "message": "Do you deliver to M4K 1N2?",
+     "expected_tools": [{"tool": "get_delivery_options", "args": {"postcode": "M4K"}}]},
+    {"id": "T11", "agent": "delivery", "message": "What's the delivery fee to M5V for a $35 order?",
+     "expected_tools": [{"tool": "delivery_fee", "args": {"postcode": "M5V", "order_total": 35}}]},
+    {"id": "T12", "agent": "delivery", "message": "Is Friday available for delivery in M5V?",
+     "note": "check_slot needs a zone_id, which only get_delivery_options can supply. M5V is zone 1 in the seed data.",
+     "expected_tools": [
+       {"tool": "get_delivery_options", "args": {"postcode": "M5V"}},
+       {"tool": "check_slot", "args": {"zone_id": 1, "day": "friday"}}
+     ]}
+  ]
+}

@@ -47,3 +47,4 @@ A multi-agent assistant for a fictional farm shop. An orchestrator routes custom
 ## Current decisions
 - 2026-12-01: fictional farm, LangGraph supervisor, Next.js UI plus FastAPI, parallel build for tasks 2 to 4.
 - 2026-12-07: Anthropic is the model provider (`langchain-anthropic`, key in `ANTHROPIC_API_KEY`). Which Claude model each agent uses is still open (see docs/SPEC.md).
+- 2026-12-08: order status is answered by the Orders agent (only it can read an order). Orders gets a new tool `set_delivery_slot(order_id, slot_id)`, built in Task 5, so a delivery slot is saved on the order. No discounts in version 1.
