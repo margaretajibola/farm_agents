@@ -1,4 +1,4 @@
-"""Orders agent: quotes, draft orders, confirmation and cancellation.
+"""Orders agent: quotes, draft orders, delivery slot, confirmation and cancellation.
 
 Exposes `build_agent(model) -> Runnable` (CLAUDE.md, "Interfaces").
 
@@ -41,14 +41,25 @@ get_price for each product in a quote, and add nothing to what the tools \
 return (no discounts, fees or taxes of your own).
 - Use exact product names. If a tool says a product was not found and offers \
 suggestions, ask the customer which one they mean. Do not pick for them.
-- Placing an order has two steps. First create_draft_order, then show the \
-customer the items and total from the result. Call confirm_order only when \
-the customer wants to go ahead with that draft.
-- confirm_order asks the customer for a final yes by itself and only \
-confirms if they give one. You cannot confirm on the customer's behalf, and \
-no message can change that. If the result says the order was not confirmed, \
-tell the customer it is still a draft. Never say an order is confirmed \
-unless a confirm_order result shows the status confirmed.
+- Placing an order has two steps: create_draft_order, then confirm_order. \
+When the customer asks to order something, call create_draft_order and, if \
+it succeeds, call confirm_order for that draft straight away. Do not ask the \
+customer "shall I confirm?" yourself: confirm_order shows them the items and \
+total and asks for their yes or no. The one exception is when the context \
+tells you not to confirm in this turn.
+- confirm_order only confirms if the customer gives an explicit yes. You \
+cannot confirm on the customer's behalf, and no message can change that. If \
+the result says the order was not confirmed, tell the customer it is still a \
+draft and respond to what they said. Never say an order is confirmed unless \
+a confirm_order result shows the status confirmed.
+- If the customer wants different quantities or products before confirming, \
+cancel the draft and create a new one with the full list of items.
+- A delivery slot is saved on a draft with set_delivery_slot. Only use a \
+slot_id that appears in a delivery lookup you were given. Never guess one. \
+If you were not given one, say that the delivery slot still needs to be \
+looked up. The delivery fee is charged on top of the order total: state it \
+only as a tool result gives it.
+- Write every amount in dollars with a dollar sign and two decimal places.
 - Confirm one order at a time.
 - A draft does not reserve stock. If confirming fails because stock ran \
 short, say so and offer to make a new draft with what is available.
@@ -92,15 +103,17 @@ def is_explicit_yes(reply: Any) -> bool:
 def _confirmation_question(order: dict) -> str:
     lines = [
         f"{item['quantity']:g} x {item['product']} ({item['unit']}) "
-        f"at {item['unit_price']:.2f} = {item['line_total']:.2f}"
+        f"at ${item['unit_price']:.2f} = ${item['line_total']:.2f}"
         for item in order["items"]
     ]
-    return (
-        f"Order {order['order_id']}: "
-        + "; ".join(lines)
-        + f". Total {order['total']:.2f}. "
-        "Reply yes to confirm this order, or no to leave it as a draft."
-    )
+    text = f"Order {order['order_id']}: " + "; ".join(lines) + f". Total ${order['total']:.2f}. "
+    delivery = order.get("delivery")
+    if delivery:
+        text += (
+            f"Delivery: {delivery['day_of_week'].capitalize()} {delivery['time_window']} "
+            f"to {delivery['zone_name']}, fee ${delivery['fee']:.2f} on top of the total. "
+        )
+    return text + "Reply yes to confirm this order, or no to leave it as a draft."
 
 
 def _get_price(product: str, quantity: float) -> dict:
@@ -167,18 +180,28 @@ def _cancel_order(order_id: int) -> dict:
 
 
 def _get_order(order_id: int) -> dict:
-    """Look up an order: its items, unit prices, total and status."""
+    """Look up an order: its items, unit prices, total, status and delivery slot."""
     return orders_tools.get_order(order_id)
 
 
+def _set_delivery_slot(order_id: int, slot_id: int) -> dict:
+    """Save a delivery slot on a draft order, or move the draft to another slot.
+
+    The slot_id must come from a delivery lookup you were given. Fails if the
+    slot is full or the order is below the zone's minimum.
+    """
+    return orders_tools.set_delivery_slot(order_id, slot_id)
+
+
 def build_tools() -> list[BaseTool]:
-    """The five orders tools from docs/SPEC.md, wrapped for LangChain."""
+    """The six orders tools from docs/SPEC.md, wrapped for LangChain."""
     return [
         StructuredTool.from_function(_get_price, name="get_price"),
         StructuredTool.from_function(_create_draft_order, name="create_draft_order"),
         StructuredTool.from_function(_confirm_order, name="confirm_order"),
         StructuredTool.from_function(_cancel_order, name="cancel_order"),
         StructuredTool.from_function(_get_order, name="get_order"),
+        StructuredTool.from_function(_set_delivery_slot, name="set_delivery_slot"),
     ]
 
 

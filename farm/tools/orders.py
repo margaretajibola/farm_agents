@@ -10,6 +10,8 @@ Rules these tools enforce in code:
 - A draft does not reserve stock. Stock is checked when the draft is made and
   checked again, under a row lock, inside the confirm transaction.
 - Confirming changes stock and status in one transaction, or changes nothing.
+- A delivery slot is only saved on a draft, only if it has a place left and
+  the order meets the zone's minimum. The place is checked again at confirm.
 - A tool never raises to the model. Every failure is `{"error": "..."}`.
 
 `confirm_order` here does not ask the customer anything. The pause for the
@@ -142,7 +144,34 @@ def _load_order(conn: psycopg.Connection, order_id: int) -> dict | None:
     ).fetchall()
     order["items"] = items
     order["total"] = sum((item["line_total"] for item in items), Decimal("0.00"))
+    order["delivery"] = None
+    if order["delivery_slot_id"] is not None:
+        order["delivery"] = conn.execute(
+            "SELECT slot_id, zone_name, postcode_prefix, day_of_week, time_window, fee "
+            "FROM v_delivery_options WHERE slot_id = %s",
+            (order["delivery_slot_id"],),
+        ).fetchone()
     return to_jsonable(order)
+
+
+def _lock_slot(conn: psycopg.Connection, slot_id: int) -> dict | None:
+    """Return a delivery slot with its places left, holding a lock on it.
+
+    The orders role may not update `delivery_slots`, so it cannot take a row
+    lock there. An advisory lock on the slot id does the same job: two
+    transactions that confirm onto the same slot go one after the other, and
+    the second one sees the first one's booking.
+    """
+    conn.execute("SELECT pg_advisory_xact_lock(%s)", (slot_id,))
+    return conn.execute(
+        "SELECT slot_id, zone_name, day_of_week, time_window, min_order, remaining "
+        "FROM v_delivery_options WHERE slot_id = %s",
+        (slot_id,),
+    ).fetchone()
+
+
+def _slot_name(slot: dict) -> str:
+    return f"{slot['day_of_week'].capitalize()} {slot['time_window']} ({slot['zone_name']})"
 
 
 def _lock_order(conn: psycopg.Connection, order_id: int) -> str | None:
@@ -316,6 +345,18 @@ def confirm_order(order_id: int) -> dict:
                 "The order is still a draft and no stock was taken."
             )
 
+        slot_id = conn.execute(
+            "SELECT delivery_slot_id FROM orders WHERE id = %s", (order_id,)
+        ).fetchone()["delivery_slot_id"]
+        if slot_id is not None:
+            slot = _lock_slot(conn, slot_id)
+            if slot["remaining"] <= 0:
+                return error(
+                    f"The delivery slot {_slot_name(slot)} is now full, so order "
+                    f"{order_id} was not confirmed. It is still a draft and no stock "
+                    "was taken. Choose another slot, then confirm again."
+                )
+
         _move_stock(conn, order_id, -1)
         _set_status(conn, order_id, "confirmed")
         return _load_order(conn, order_id)
@@ -353,3 +394,48 @@ def get_order(order_id: int) -> dict:
     if order is None:
         return error(f"There is no order with id {order_id}.")
     return order
+
+
+@_never_raise
+def set_delivery_slot(order_id: int, slot_id: int) -> dict:
+    """Save a delivery slot on a draft order, or move the draft to another slot.
+
+    `slot_id` comes from the delivery tools. The slot must have a place left
+    and the order total must reach the zone's minimum order; otherwise
+    nothing changes and the error says why. Returns the order, whose
+    `delivery` field describes the slot.
+    """
+    if not _is_id(order_id):
+        return error("A valid order id is needed.")
+    if not _is_id(slot_id):
+        return error("A valid slot id is needed. Get one from the delivery options.")
+    with orders_conn() as conn:
+        status = _lock_order(conn, order_id)
+        if status is None:
+            return error(f"There is no order with id {order_id}.")
+        if status != "draft":
+            return error(
+                f"Order {order_id} is {status}. A delivery slot can only be set on a draft."
+            )
+
+        slot = _lock_slot(conn, slot_id)
+        if slot is None:
+            return error(f"There is no delivery slot with id {slot_id}.")
+        if slot["remaining"] <= 0:
+            return error(
+                f"The delivery slot {_slot_name(slot)} is full. Choose another slot."
+            )
+
+        total = Decimal(str(_load_order(conn, order_id)["total"]))
+        shortfall = slot["min_order"] - total
+        if shortfall > 0:
+            return error(
+                f"Order {order_id} totals ${total:.2f}, below the ${slot['min_order']:.2f} "
+                f"minimum for delivery to {slot['zone_name']}. "
+                f"Add ${shortfall:.2f} more to have it delivered."
+            )
+
+        conn.execute(
+            "UPDATE orders SET delivery_slot_id = %s WHERE id = %s", (slot_id, order_id)
+        )
+        return _load_order(conn, order_id)

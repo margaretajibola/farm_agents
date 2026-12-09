@@ -506,6 +506,167 @@ def test_cancel_unknown_order(tools):
 
 
 # --------------------------------------------------------------------------
+# set_delivery_slot (Task 5)
+# --------------------------------------------------------------------------
+#
+# Seeded slots these tests rely on (db/seed.py): M5V has a $20.00 minimum,
+# its Tuesday morning slot is full, and M6G has no minimum.
+
+FRIDAY_AM = ("M5V", "friday", "09:00-12:00")
+TUESDAY_AM = ("M5V", "tuesday", "09:00-12:00")
+M6G_THURSDAY = ("M6G", "thursday", "14:00-17:00")
+# 2 kg tomatoes + 2 jars of honey: comfortably over the M5V minimum.
+OVER_MINIMUM = [
+    {"product": "Tomatoes", "quantity": 2},
+    {"product": "Wildflower Honey", "quantity": 2},
+]
+
+
+def slot_id_of(conn, slot):
+    prefix, day, window = slot
+    return scalar(
+        conn,
+        "SELECT slot_id FROM v_delivery_options "
+        "WHERE postcode_prefix = %s AND day_of_week = %s AND time_window = %s",
+        (prefix, day, window),
+    )
+
+
+def slot_of_order(conn, order_id):
+    return scalar(conn, "SELECT delivery_slot_id FROM orders WHERE id = %s", (order_id,))
+
+
+def test_set_delivery_slot_saves_the_slot_on_a_draft(shop, tools):
+    order = draft(tools, OVER_MINIMUM)
+    friday = slot_id_of(shop, FRIDAY_AM)
+
+    result = tools.set_delivery_slot(order["order_id"], friday)
+
+    assert not is_error(result), result
+    assert slot_of_order(shop, order["order_id"]) == friday
+    assert result["status"] == "draft"
+    assert result["delivery"]["day_of_week"] == "friday"
+    assert result["delivery"]["time_window"] == "09:00-12:00"
+    assert Decimal(str(result["delivery"]["fee"])) == scalar(
+        shop, "SELECT fee FROM delivery_zones WHERE postcode_prefix = 'M5V'"
+    )
+    json.dumps(result)
+
+
+def test_get_order_shows_no_delivery_until_a_slot_is_set(shop, tools):
+    order = draft(tools, OVER_MINIMUM)
+    assert tools.get_order(order["order_id"])["delivery"] is None
+
+
+def test_set_delivery_slot_can_move_a_draft_to_another_slot(shop, tools):
+    order = draft(tools, OVER_MINIMUM)
+    tools.set_delivery_slot(order["order_id"], slot_id_of(shop, FRIDAY_AM))
+    saturday = slot_id_of(shop, ("M5V", "saturday", "10:00-13:00"))
+
+    result = tools.set_delivery_slot(order["order_id"], saturday)
+
+    assert not is_error(result), result
+    assert slot_of_order(shop, order["order_id"]) == saturday
+
+
+def test_set_delivery_slot_refuses_a_full_slot(shop, tools):
+    order = draft(tools, OVER_MINIMUM)
+
+    result = tools.set_delivery_slot(order["order_id"], slot_id_of(shop, TUESDAY_AM))
+
+    assert is_error(result)
+    assert "full" in result["error"]
+    assert slot_of_order(shop, order["order_id"]) is None
+
+
+def test_set_delivery_slot_refuses_an_order_below_the_minimum(shop, tools):
+    order = draft(tools, [{"product": "Tomatoes", "quantity": 2}])
+    minimum = scalar(shop, "SELECT min_order FROM delivery_zones WHERE postcode_prefix = 'M5V'")
+    shortfall = minimum - Decimal(str(order["total"]))
+    assert shortfall > 0
+
+    result = tools.set_delivery_slot(order["order_id"], slot_id_of(shop, FRIDAY_AM))
+
+    assert is_error(result)
+    assert f"{shortfall:.2f}" in result["error"]
+    assert slot_of_order(shop, order["order_id"]) is None
+
+
+def test_set_delivery_slot_allows_a_small_order_where_there_is_no_minimum(shop, tools):
+    order = draft(tools, [{"product": "Tomatoes", "quantity": 2}])
+    result = tools.set_delivery_slot(order["order_id"], slot_id_of(shop, M6G_THURSDAY))
+    assert not is_error(result), result
+
+
+@pytest.mark.parametrize("slot_id", [UNKNOWN_ID, 0, -1, "2", None, True, 1.5])
+def test_set_delivery_slot_rejects_a_bad_slot(shop, tools, slot_id):
+    order = draft(tools, OVER_MINIMUM)
+    assert is_error(tools.set_delivery_slot(order["order_id"], slot_id))
+    assert slot_of_order(shop, order["order_id"]) is None
+
+
+def test_set_delivery_slot_unknown_order(shop, tools):
+    assert is_error(tools.set_delivery_slot(UNKNOWN_ID, slot_id_of(shop, FRIDAY_AM)))
+
+
+def test_set_delivery_slot_only_works_on_a_draft(shop, tools):
+    friday = slot_id_of(shop, FRIDAY_AM)
+    confirmed = draft(tools, OVER_MINIMUM)
+    tools.confirm_order(confirmed["order_id"])
+    cancelled = draft(tools, OVER_MINIMUM)
+    tools.cancel_order(cancelled["order_id"])
+
+    for order in (confirmed, cancelled):
+        assert is_error(tools.set_delivery_slot(order["order_id"], friday))
+        assert slot_of_order(shop, order["order_id"]) is None
+
+
+def test_confirm_rechecks_the_delivery_slot(shop, tools):
+    """Two drafts can both hold the last place, so the check repeats at confirm."""
+    thursday = slot_id_of(shop, M6G_THURSDAY)
+    capacity = scalar(shop, "SELECT capacity FROM delivery_slots WHERE id = %s", (thursday,))
+    orders = [draft(tools, OVER_MINIMUM) for _ in range(capacity + 1)]
+    for order in orders:
+        assert not is_error(tools.set_delivery_slot(order["order_id"], thursday))
+    before = stock_of(shop, "Tomatoes")
+
+    for order in orders[:capacity]:
+        assert not is_error(tools.confirm_order(order["order_id"]))
+    last = tools.confirm_order(orders[-1]["order_id"])
+
+    assert is_error(last)
+    assert "full" in last["error"]
+    assert status_of(shop, orders[-1]["order_id"]) == "draft"
+    assert stock_of(shop, "Tomatoes") == before - 2 * capacity
+
+
+def test_cancelling_a_confirmed_order_frees_its_place(shop, tools):
+    friday = slot_id_of(shop, FRIDAY_AM)
+    remaining = lambda: scalar(  # noqa: E731
+        shop, "SELECT remaining FROM v_delivery_options WHERE slot_id = %s", (friday,)
+    )
+    before = remaining()
+    order = draft(tools, OVER_MINIMUM)
+    tools.set_delivery_slot(order["order_id"], friday)
+    tools.confirm_order(order["order_id"])
+    assert remaining() == before - 1
+
+    tools.cancel_order(order["order_id"])
+    assert remaining() == before
+
+
+def test_confirmation_question_names_the_delivery_slot(shop, tools):
+    from farm.agents.orders import _confirmation_question
+
+    order = draft(tools, OVER_MINIMUM)
+    order = tools.set_delivery_slot(order["order_id"], slot_id_of(shop, FRIDAY_AM))
+    question = _confirmation_question(order)
+
+    assert "friday" in question.lower() and "09:00-12:00" in question
+    assert f"${Decimal(str(order['total'])):.2f}" in question
+
+
+# --------------------------------------------------------------------------
 # Tool contract
 # --------------------------------------------------------------------------
 
@@ -518,6 +679,7 @@ def test_cancel_unknown_order(tools):
         ("confirm_order", ["order_id"]),
         ("cancel_order", ["order_id"]),
         ("get_order", ["order_id"]),
+        ("set_delivery_slot", ["order_id", "slot_id"]),
     ],
 )
 def test_tool_signatures_still_match_the_spec(name, params):
@@ -697,6 +859,7 @@ def test_agent_exposes_exactly_the_spec_tools():
         "confirm_order",
         "cancel_order",
         "get_order",
+        "set_delivery_slot",
     }
     # The model cannot pass anything that says "the customer agreed".
     assert set(tools["confirm_order"].args) == {"order_id"}
